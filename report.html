@@ -51,6 +51,15 @@
 
     <section class="panel">
 
+        <div class="tabs campaign-tabs" id="campaignTabs" role="tablist">
+
+            <button type="button" data-campaign="primary">Текущий (первичные)</button>
+            <button type="button" data-campaign="secondary">Вторичные</button>
+            <button type="button" data-campaign="all">Общий</button>
+
+        </div>
+
+
         <div class="tabs" id="modeTabs" role="tablist">
 
             <button type="button" data-mode="network">По сети</button>
@@ -113,8 +122,18 @@
                     <option value="date_asc">Сначала старые</option>
                     <option value="patient">Пациент, А–Я</option>
                     <option value="doctor">Врач, А–Я</option>
-                    <option value="clinic_score">Оценка клиники, с низкой</option>
-                    <option value="doctor_score">Оценка врача, с низкой</option>
+                    <optgroup label="По клинике (адреса подряд)">
+                        <option value="clinic_low">Клиника с низким рейтингом</option>
+                        <option value="clinic_high">Клиника с высоким рейтингом</option>
+                    </optgroup>
+                    <optgroup label="По врачу (врач подряд)">
+                        <option value="doctor_low">Врач с низким рейтингом</option>
+                        <option value="doctor_high">Врач с высоким рейтингом</option>
+                    </optgroup>
+                    <optgroup label="По оценке отзыва">
+                        <option value="clinic_score">Оценка клиники: от низкой к высокой</option>
+                        <option value="doctor_score">Оценка врача: от низкой к высокой</option>
+                    </optgroup>
                 </select>
             </label>
 
@@ -221,9 +240,29 @@
             <span id="rowsCount" class="count"></span>
         </div>
 
-        <div class="table-wrap">
+        <!-- Верхняя полоса прокрутки: прилипает к верху окна,
+             пока таблица на экране. Показывается, только если
+             таблица шире экрана. -->
+        <div id="topScroll" class="top-scroll hidden">
+            <div id="topScrollInner"></div>
+        </div>
+
+        <div id="rowsWrap" class="table-wrap">
 
             <table class="report-table">
+
+                <colgroup>
+                    <col class="c-patient">
+                    <col class="c-date">
+                    <col class="c-city">
+                    <col class="c-reason">
+                    <col class="c-clinic">
+                    <col class="c-score">
+                    <col class="c-doctor">
+                    <col class="c-score">
+                    <col class="c-comment">
+                    <col class="c-talk">
+                </colgroup>
 
                 <thead>
                 <tr>

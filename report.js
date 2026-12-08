@@ -16,7 +16,10 @@ const MODES = {
     patient: { search: true, label: "ФИО пациента" },
 };
 
+const CAMPAIGNS = ["primary", "secondary", "all"];
+
 const state = {
+    campaign: "primary",
     mode: "network",
     offset: 0,
     filters: null,
@@ -164,7 +167,39 @@ function fillSelect(kind, placeholder) {
 function setMode(mode, { keepValues = false } = {}) {
     state.mode = mode;
 
-    document.querySelectorAll("#modeTabs button").forEach((btn) => {
+    function setCampaignTab(campaign) {
+    state.campaign = campaign;
+
+    document.querySelectorAll("#campaignTabs button").forEach((btn) => {
+        const active = btn.dataset.campaign === campaign;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", active);
+    });
+}
+
+document.querySelectorAll("#campaignTabs button").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+        if (btn.dataset.campaign === state.campaign) return;
+
+        setCampaignTab(btn.dataset.campaign);
+
+        // Списки клиник/врачей у обзвонов разные — перечитываем,
+        // сохранив выбранное значение, если оно есть и в новом списке.
+        const value = $("valueSelect").value;
+
+        try {
+            await loadFilters();
+            setMode(state.mode, { keepValues: true });
+            $("valueSelect").value = value;
+        } catch (error) {
+            showError(`Не удалось загрузить фильтры: ${error.message}`);
+        }
+
+        run();
+    });
+});
+
+document.querySelectorAll("#modeTabs button").forEach((btn) => {
         const active = btn.dataset.mode === mode;
         btn.classList.toggle("active", active);
         btn.setAttribute("aria-selected", active);
@@ -209,6 +244,7 @@ function params({ paged = true } = {}) {
     const p = new URLSearchParams();
     const cfg = MODES[state.mode];
 
+    p.set("campaign", state.campaign);
     p.set("mode", state.mode);
 
     if (cfg.search && $("qInput").value.trim()) {
@@ -248,6 +284,8 @@ function saveToUrl() {
 function restoreFromUrl() {
     const p = new URLSearchParams(location.search);
     const mode = MODES[p.get("mode")] ? p.get("mode") : "network";
+
+    setCampaignTab(CAMPAIGNS.includes(p.get("campaign")) ? p.get("campaign") : "primary");
 
     if (p.has("date_from")) $("dateFrom").value = p.get("date_from");
     if (p.has("date_to")) $("dateTo").value = p.get("date_to");
@@ -325,12 +363,23 @@ function renderBreakdown(b) {
 }
 
 function rowHtml(r) {
+    // Разговор раскрывается отдельной строкой на всю ширину таблицы —
+    // текст виден целиком, без прокрутки вбок.
     const transcript = r.transcript
-        ? `<details>
-               <summary>Показать</summary>
-               <pre class="transcript">${escapeHtml(r.transcript)}</pre>
-           </details>`
+        ? '<button type="button" class="link-button transcript-toggle" aria-expanded="false">▸ Показать</button>'
         : '<span class="muted">Нет записи</span>';
+
+    const transcriptRow = r.transcript
+        ? `<tr class="transcript-row hidden">
+               <td colspan="10"><div class="transcript-box">
+                   <div class="transcript-head">
+                       Разговор: ${orNone(r.patient_name, "Без ФИО")} · ${dateRu(r.visit_date)}
+                       <button type="button" class="link-button transcript-close">Свернуть</button>
+                   </div>
+                   <pre class="transcript">${escapeHtml(r.transcript)}</pre>
+               </div></td>
+           </tr>`
+        : "";
 
     const doctor = r.doctor_name
         ? `${escapeHtml(r.doctor_name)}${
@@ -341,8 +390,8 @@ function rowHtml(r) {
         : '<span class="muted">Не указан</span>';
 
     return `
-        <tr>
-            <td class="nowrap">${orNone(r.patient_name, "Без ФИО")}</td>
+        <tr class="row-main">
+            <td>${orNone(r.patient_name, "Без ФИО")}</td>
             <td class="nowrap">${dateRu(r.visit_date)}</td>
             <td>${orNone(r.city)}</td>
             <td>${orNone(r.specialization, "Не указана")}</td>
@@ -353,6 +402,7 @@ function rowHtml(r) {
             <td class="comment-cell">${r.comment ? escapeHtml(r.comment) : '<span class="muted">—</span>'}</td>
             <td>${transcript}</td>
         </tr>
+        ${transcriptRow}
     `;
 }
 
@@ -371,7 +421,82 @@ function renderRows(rows, total, append) {
 
     $("rowsCount").textContent = total ? `показано ${shown} из ${total}` : "";
     $("moreBtn").classList.toggle("hidden", shown >= total);
+
+    syncTopScroll();
 }
+
+
+// ============================================================
+// Разговор: раскрыть / свернуть
+// ============================================================
+
+function toggleTranscript(mainRow, open) {
+    const row = mainRow?.nextElementSibling;
+
+    if (!row || !row.classList.contains("transcript-row")) return;
+
+    const show = open ?? row.classList.contains("hidden");
+    const btn = mainRow.querySelector(".transcript-toggle");
+
+    row.classList.toggle("hidden", !show);
+    mainRow.classList.toggle("expanded", show);
+
+    if (btn) {
+        btn.textContent = show ? "▾ Скрыть" : "▸ Показать";
+        btn.setAttribute("aria-expanded", show);
+    }
+
+    syncTopScroll();
+}
+
+$("rowsBody").addEventListener("click", (event) => {
+    const toggle = event.target.closest(".transcript-toggle");
+
+    if (toggle) {
+        toggleTranscript(toggle.closest("tr"));
+        return;
+    }
+
+    const close = event.target.closest(".transcript-close");
+
+    if (close) {
+        const mainRow = close.closest("tr").previousElementSibling;
+        toggleTranscript(mainRow, false);
+        mainRow.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+});
+
+
+// ============================================================
+// Верхняя полоса прокрутки (прилипает к верху окна)
+// ============================================================
+
+function syncTopScroll() {
+    const wrap = $("rowsWrap");
+    const top = $("topScroll");
+    const overflow = wrap.scrollWidth > wrap.clientWidth + 1;
+
+    top.classList.toggle("hidden", !overflow);
+    wrap.style.setProperty("--wrap-w", `${wrap.clientWidth}px`);
+    $("topScrollInner").style.width = `${wrap.scrollWidth}px`;
+    top.scrollLeft = wrap.scrollLeft;
+}
+
+let scrollLock = false;
+
+function mirrorScroll(from, to) {
+    from.addEventListener("scroll", () => {
+        if (scrollLock) return;
+        scrollLock = true;
+        to.scrollLeft = from.scrollLeft;
+        requestAnimationFrame(() => { scrollLock = false; });
+    });
+}
+
+mirrorScroll($("topScroll"), $("rowsWrap"));
+mirrorScroll($("rowsWrap"), $("topScroll"));
+
+window.addEventListener("resize", syncTopScroll);
 
 
 // ============================================================
@@ -417,7 +542,9 @@ async function run({ append = false } = {}) {
 }
 
 async function loadFilters() {
-    state.filters = await api("/api/report/filters");
+    state.filters = await api(
+        `/api/report/filters?campaign=${encodeURIComponent(state.campaign)}`
+    );
 
     $("doctorList").innerHTML = state.filters.doctors
         .map((d) => `<option value="${escapeHtml(d)}">`)
@@ -428,6 +555,38 @@ async function loadFilters() {
 // ============================================================
 // События
 // ============================================================
+
+function setCampaignTab(campaign) {
+    state.campaign = campaign;
+
+    document.querySelectorAll("#campaignTabs button").forEach((btn) => {
+        const active = btn.dataset.campaign === campaign;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", active);
+    });
+}
+
+document.querySelectorAll("#campaignTabs button").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+        if (btn.dataset.campaign === state.campaign) return;
+
+        setCampaignTab(btn.dataset.campaign);
+
+        // Списки клиник/врачей у обзвонов разные — перечитываем,
+        // сохранив выбранное значение, если оно есть и в новом списке.
+        const value = $("valueSelect").value;
+
+        try {
+            await loadFilters();
+            setMode(state.mode, { keepValues: true });
+            $("valueSelect").value = value;
+        } catch (error) {
+            showError(`Не удалось загрузить фильтры: ${error.message}`);
+        }
+
+        run();
+    });
+});
 
 document.querySelectorAll("#modeTabs button").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -476,6 +635,11 @@ $("csvBtn").addEventListener("click", () => {
 // ============================================================
 // Старт
 // ============================================================
+
+{
+    const c = new URLSearchParams(location.search).get("campaign");
+    if (CAMPAIGNS.includes(c)) state.campaign = c;
+}
 
 loadFilters()
     .then(() => {

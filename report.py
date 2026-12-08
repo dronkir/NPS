@@ -24,7 +24,9 @@
     date_to    YYYY-MM-DD, дата визита «по»
     answered   1 — только состоявшиеся разговоры (по умолчанию), 0 — все
     sort       date_desc | date_asc | patient | doctor |
-               clinic_score | doctor_score
+               clinic_score | doctor_score |
+               clinic_low | clinic_high | doctor_low | doctor_high
+               (по клинике/врачу: строки сгруппированы по адресу/врачу)
     limit, offset — постранично (только JSON)
 
 Город и группа клиник берутся из справочника clinics.json:
@@ -463,6 +465,14 @@ def read_campaign(args):
     return campaign
 
 
+# Группировка по клинике / врачу: средняя оценка группы считается
+# окном в run_report (group_clinic_avg, group_doctor_avg) по уже
+# отфильтрованным строкам. Строки одного адреса (одного врача) идут
+# подряд, группы — от худшей к лучшей (или наоборот), внутри группы
+# сначала крайние оценки. Группы без оценок — в конце.
+_CLINIC_GROUP = "group_clinic_avg IS NULL, group_clinic_avg {dir}, clinic_name COLLATE RU, clinic_id"
+_DOCTOR_GROUP = "group_doctor_avg IS NULL, group_doctor_avg {dir}, doctor_name COLLATE RU, doctor_key"
+
 SORTS = {
     "date_desc": "appointment_at DESC, call_id DESC",
     "date_asc": "appointment_at ASC, call_id ASC",
@@ -470,6 +480,14 @@ SORTS = {
     "doctor": "doctor_name COLLATE RU ASC, appointment_at DESC",
     "clinic_score": "clinic_score IS NULL, clinic_score ASC, appointment_at DESC",
     "doctor_score": "doctor_score IS NULL, doctor_score ASC, appointment_at DESC",
+    "clinic_low": _CLINIC_GROUP.format(dir="ASC")
+        + ", clinic_score IS NULL, clinic_score ASC, appointment_at DESC",
+    "clinic_high": _CLINIC_GROUP.format(dir="DESC")
+        + ", clinic_score IS NULL, clinic_score DESC, appointment_at DESC",
+    "doctor_low": _DOCTOR_GROUP.format(dir="ASC")
+        + ", doctor_score IS NULL, doctor_score ASC, appointment_at DESC",
+    "doctor_high": _DOCTOR_GROUP.format(dir="DESC")
+        + ", doctor_score IS NULL, doctor_score DESC, appointment_at DESC",
 }
 
 DEFAULT_SORT = {
@@ -630,7 +648,19 @@ def run_report(args, paged=True):
             params,
         ).fetchone()
 
-        sql = f"SELECT * FROM ({base}) WHERE {where} ORDER BY {order}"
+        sql = f"""
+            SELECT * FROM (
+                SELECT *,
+                    AVG(clinic_score) OVER (PARTITION BY clinic_id)
+                        AS group_clinic_avg,
+                    AVG(doctor_score) OVER (
+                        PARTITION BY COALESCE(NULLIF(doctor_key, ''), doctor_name))
+                        AS group_doctor_avg
+                FROM ({base})
+                WHERE {where}
+            )
+            ORDER BY {order}
+        """
         row_params = list(params)
 
         limit = offset = None

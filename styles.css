@@ -160,6 +160,10 @@ button {
     margin-bottom: 20px;
 
     overflow: hidden;
+
+    /* clip вместо hidden: скругления так же обрезаются, но липкая
+       верхняя полоса прокрутки отчёта продолжает работать. */
+    overflow: clip;
 }
 
 
@@ -601,25 +605,96 @@ label.checkbox {
     white-space: nowrap;
 }
 
-.comment-cell {
-    min-width: 220px;
-    max-width: 360px;
-    line-height: 1.45;
+/* Таблица отзывов помещается в ширину окна: колонки фиксированной
+   доли, длинный текст переносится, а не уезжает вправо. */
+.report-table {
+    table-layout: fixed;
+    min-width: 1100px;
 }
 
-details summary {
-    cursor: pointer;
+.report-table td {
+    overflow-wrap: break-word;
+    hyphens: auto;
+}
+
+.report-table .c-patient { width: 12%; }
+.report-table .c-date    { width: 92px; }
+.report-table .c-city    { width: 9%; }
+.report-table .c-reason  { width: 12%; }
+.report-table .c-clinic  { width: 11%; }
+.report-table .c-score   { width: 72px; }
+.report-table .c-doctor  { width: 12%; }
+.report-table .c-comment { width: auto; }
+.report-table .c-talk    { width: 104px; }
+
+.comment-cell {
+    line-height: 1.45;
+    white-space: pre-wrap;
+}
+
+.link-button {
+    padding: 0;
+    border: 0;
+    background: none;
     color: #3b6fd8;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
     white-space: nowrap;
 }
 
+.link-button:hover {
+    text-decoration: underline;
+}
+
+.report-table tr.expanded td {
+    border-bottom: 0;
+    background: #fafbfc;
+}
+
+.report-table .transcript-row td {
+    padding: 0 0 14px 0;
+    background: #fafbfc;
+}
+
+.transcript-box {
+    /* Если таблица шире окна, разговор всё равно стоит в видимой
+       части: прилипает к левому краю, ширина = ширине окна таблицы. */
+    position: sticky;
+    left: 22px;
+    width: calc(var(--wrap-w, 100%) - 44px);
+    box-sizing: border-box;
+}
+
+.transcript-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+    color: #697586;
+    font-size: 12px;
+}
+
+/* Верхняя полоса прокрутки таблицы: липнет к верху окна. */
+.top-scroll {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    overflow-x: auto;
+    overflow-y: hidden;
+    height: 16px;
+    background: white;
+    border-bottom: 1px solid #e7ebef;
+}
+
+.top-scroll > div {
+    height: 1px;
+}
+
 .transcript {
-    margin: 10px 0 0;
-    min-width: 320px;
-    max-width: 480px;
-    max-height: 320px;
-    overflow: auto;
-    padding: 12px;
+    margin: 0;
+    overflow: visible;
+    padding: 12px 14px;
     border-radius: 9px;
     background: #f5f7fa;
     font-family: inherit;
