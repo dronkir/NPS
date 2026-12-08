@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>NPS — отчёт</title>
+
+    <link
+        rel="stylesheet"
+        href="/styles.css"
+    >
+
+</head>
+
+<body>
+
+<div class="container">
+
+    <header>
+
+        <div>
+
+            <h1>Отчёт по обзвону</h1>
+
+            <div class="subtitle">
+                Оценки, комментарии и записи разговоров с пациентами
+            </div>
+
+        </div>
+
+        <div class="header-actions">
+            <span id="userBadge" class="user-badge"></span>
+            <a href="./" class="button secondary">К дашборду</a>
+            <a href="/registry/" class="button secondary">Реестр оценок</a>
+            <button type="button" id="logoutBtn" class="secondary">Выйти</button>
+        </div>
+
+    </header>
+
+
+    <!-- ================================================== -->
+    <!-- ПАРАМЕТРЫ -->
+    <!-- ================================================== -->
+
+    <section class="panel">
+
+        <div class="tabs" id="modeTabs" role="tablist">
+
+            <button type="button" data-mode="network">По сети</button>
+            <button type="button" data-mode="city">По городу</button>
+            <button type="button" data-mode="group">По группе клиник</button>
+            <button type="button" data-mode="clinic">По клинике</button>
+            <button type="button" data-mode="specialization">По специализации</button>
+            <button type="button" data-mode="doctor">По врачу</button>
+            <button type="button" data-mode="patient">По пациенту</button>
+
+        </div>
+
+
+        <div class="filters filters-wrap">
+
+            <!-- Поиск по ФИО: пациент / врач -->
+            <label id="qField" class="hidden">
+
+                <span id="qLabel">ФИО</span>
+
+                <input
+                    id="qInput"
+                    type="search"
+                    list="doctorList"
+                    autocomplete="off"
+                    placeholder="Начните вводить фамилию"
+                >
+
+                <datalist id="doctorList"></datalist>
+
+            </label>
+
+
+            <!-- Выбор значения: город / группа / клиника / специализация -->
+            <label id="valueField" class="hidden">
+
+                <span id="valueLabel">Значение</span>
+
+                <select id="valueSelect"></select>
+
+            </label>
+
+
+            <label>
+                Визит с
+                <input id="dateFrom" type="date">
+            </label>
+
+            <label>
+                по
+                <input id="dateTo" type="date">
+            </label>
+
+
+            <label>
+                Сортировка
+                <select id="sortSelect" class="narrow">
+                    <option value="">По умолчанию</option>
+                    <option value="date_desc">Сначала новые</option>
+                    <option value="date_asc">Сначала старые</option>
+                    <option value="patient">Пациент, А–Я</option>
+                    <option value="doctor">Врач, А–Я</option>
+                    <option value="clinic_score">Оценка клиники, с низкой</option>
+                    <option value="doctor_score">Оценка врача, с низкой</option>
+                </select>
+            </label>
+
+
+            <label class="checkbox">
+                <input id="answeredOnly" type="checkbox" checked>
+                Только состоявшиеся разговоры
+            </label>
+
+
+            <div class="filter-actions">
+
+                <button id="runBtn" type="button" class="refresh">
+                    Сформировать
+                </button>
+
+                <button id="csvBtn" type="button" class="secondary">
+                    Скачать CSV
+                </button>
+
+            </div>
+
+        </div>
+
+        <div id="hint" class="filter-hint hidden"></div>
+
+    </section>
+
+
+    <div id="error" class="error hidden"></div>
+
+
+    <!-- ================================================== -->
+    <!-- ИТОГИ -->
+    <!-- ================================================== -->
+
+    <section class="cards">
+
+        <div class="card">
+            <div class="label">Отзывов в отчёте</div>
+            <div id="sumTotal" class="value">—</div>
+            <div id="sumComments" class="hint">&nbsp;</div>
+        </div>
+
+        <div class="card">
+            <div class="label">NPS клиники</div>
+            <div id="sumClinic" class="value">—</div>
+            <div id="sumClinicNps" class="hint">&nbsp;</div>
+        </div>
+
+        <div class="card">
+            <div class="label">NPS врача</div>
+            <div id="sumDoctor" class="value">—</div>
+            <div id="sumDoctorNps" class="hint">&nbsp;</div>
+        </div>
+
+        <div class="card">
+            <div class="label">Период</div>
+            <div id="sumPeriod" class="value value-small">—</div>
+            <div class="hint">Дата визита в клинику</div>
+        </div>
+
+    </section>
+
+
+    <!-- ================================================== -->
+    <!-- РАЗБИВКА -->
+    <!-- ================================================== -->
+
+    <section id="breakdownPanel" class="panel hidden">
+
+        <div class="panel-title">
+            <h2 id="breakdownTitle">Разбивка</h2>
+            <span id="breakdownCount" class="count"></span>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th id="breakdownHead">—</th>
+                    <th>Отзывов</th>
+                    <th>NPS клиники</th>
+                    <th>Оценка клиники</th>
+                    <th>NPS врача</th>
+                    <th>Оценка врача</th>
+                </tr>
+                </thead>
+                <tbody id="breakdownBody"></tbody>
+            </table>
+        </div>
+
+    </section>
+
+
+    <!-- ================================================== -->
+    <!-- СТРОКИ ОТЧЁТА -->
+    <!-- ================================================== -->
+
+    <section class="panel">
+
+        <div class="panel-title">
+            <h2>Отзывы пациентов</h2>
+            <span id="rowsCount" class="count"></span>
+        </div>
+
+        <div class="table-wrap">
+
+            <table class="report-table">
+
+                <thead>
+                <tr>
+                    <th>Пациент</th>
+                    <th>Дата визита</th>
+                    <th>Город</th>
+                    <th>Причина обращения</th>
+                    <th>Клиника</th>
+                    <th>Оценка клиники</th>
+                    <th>Врач</th>
+                    <th>Оценка врача</th>
+                    <th>Комментарий пациента</th>
+                    <th>Разговор</th>
+                </tr>
+                </thead>
+
+                <tbody id="rowsBody">
+                <tr><td colspan="10" class="empty">Загрузка...</td></tr>
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <div class="more">
+            <button id="moreBtn" type="button" class="secondary hidden">
+                Показать ещё
+            </button>
+        </div>
+
+    </section>
+
+</div>
+
+
+<script src="report.js"></script>
+
+</body>
+
+</html>
